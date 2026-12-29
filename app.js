@@ -12,13 +12,15 @@
   // Prüft jeden Wert, damit auch eine beschädigte Sicherung nichts kaputt macht.
   function clean(o) {
     o = o && typeof o === 'object' ? o : {};
-    const s = o.set || {}, day = o.day || {}, stats = {}, done = {};
+    const s = o.set || {}, day = o.day || {}, stats = {}, done = {}, deck = {};
     for (const [k, v] of Object.entries(o.stats || {})) if (L.parse(k) && v) stats[k] = { r: num(v.r, 0), w: num(v.w, 0), s: num(v.s, 0) };
-    for (const p of L.PLANETS) { const d = (o.done || {})[p.id] || {}; done[p.id] = { n: num(d.n, 0), best: num(d.best, 0, 0, L.MISSION) }; }
+    for (const p of L.PLANETS) { const d = (o.done || {})[p.id] || {}; done[p.id] = { n: num(d.n, 0), best: num(d.best, 0, 0, L.MISSION) };
+      const k = (o.deck || {})[p.id] || {}, list = v => [...new Set(Array.isArray(v) ? v : [])].filter(x => { const t = L.parse(x); return t && L.fits(p, t); });
+      deck[p.id] = { left: list(k.left), recent: list(k.recent) }; }
     return {
       pin: typeof o.pin === 'string' && /^[0-9a-f]{1,16}$/.test(o.pin) ? o.pin : null,
       fails: num(o.fails, 0), lock: num(o.lock, 0, 0, Date.now() + 60000),
-      coins: Math.round(num(o.coins, 0) * 2) / 2, stats, done,
+      coins: Math.round(num(o.coins, 0) * 2) / 2, stats, done, deck,
       vouchers: (Array.isArray(o.vouchers) ? o.vouchers : []).slice(-60).map(v => ({
         id: num(v.id, 0, 0, 1e15), min: num(v.min, 15, 1, 600), cost: num(v.cost, 0), day: /^\d{4}-\d\d-\d\d$/.test(v.day) ? v.day : today(),
         st: ['wait', 'ok', 'no'].includes(v.st) ? v.st : 'wait' })),
@@ -170,7 +172,7 @@ Guten Flug!`;
 
   // ---------- Mission ----------
   function play(p) {
-    const tasks = L.mission(p, S.stats); let i = 0, earned = 0, first = 0, alive = true;
+    const tasks = L.mission(p, S.stats, S.deck[p.id]); save(); let i = 0, earned = 0, first = 0, alive = true;
     tint(p.accent);
     show(`
       <header class="top"><button class="icon" data-go="home" aria-label="Mission beenden">${ICON.back}</button>
@@ -347,7 +349,7 @@ Guten Flug!`;
     $('#name').value = S.name; $('#words').value = S.letter || LETTER;
     $('#peek').onclick = () => { const w = $('#words').value.trim(); S.name = $('#name').value.trim().slice(0, 20); S.letter = w === LETTER ? '' : w; save(); letter(); };
     $('#newpin').onclick = () => setPin(panel, true);
-    $('#make').onclick = () => { const a = $('#dump'); a.value = JSON.stringify(S); a.focus(); a.select(); $('#msg').textContent = 'Jetzt kopieren.'; };
+    $('#make').onclick = () => { const a = $('#dump'); a.value = JSON.stringify({ ...S, deck: undefined }); a.focus(); a.select(); $('#msg').textContent = 'Jetzt kopieren.'; };
     $('#load').onclick = () => {
       let o; try { o = JSON.parse($('#dump').value); } catch { /* unten behandelt */ }
       if (!o || typeof o.coins !== 'number') return void ($('#msg').textContent = 'Das ist keine gültige Sicherung.');
